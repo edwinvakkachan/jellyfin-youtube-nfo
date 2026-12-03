@@ -284,7 +284,9 @@ function buildYtDlpFlags() {
     "--no-overwrites",
     "--write-info-json",
     "--write-thumbnail",
-    "--sleep-requests", jitter(1, 3),
+    // Keep a short, consistent pause between YouTube API requests. The old
+    // 1–3 second jitter added several seconds to every metadata refresh.
+    "--sleep-requests", process.env.YTDLP_SLEEP_REQUESTS || "1",
     "--sleep-interval", jitter(1, 3),
     "--max-sleep-interval", "5",
     "--limit-rate", process.env.YTDLP_LIMIT_RATE || "2M",
