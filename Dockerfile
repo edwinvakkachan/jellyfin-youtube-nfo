@@ -12,7 +12,7 @@ RUN apk add --no-cache \
     libc6-compat
 
 # Install yt-dlp
-RUN pip install --no-cache-dir --break-system-packages yt-dlp
+RUN pip install --no-cache-dir --break-system-packages "yt-dlp[default]"
 
 WORKDIR /app
 

@@ -91,6 +91,47 @@ function toUploadDate(value) {
     : "";
 }
 
+function getCurrentIndianMonthDay() {
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone: TZ,
+    month: "2-digit",
+    day: "2-digit"
+  }).formatToParts(new Date());
+  const dateParts = Object.fromEntries(parts.map(({ type, value }) => [type, value]));
+  return Number(`${dateParts.month}${dateParts.day}`);
+}
+
+function getEpisodeNumber(folderPath, nfoPath, season) {
+  if (fs.existsSync(nfoPath)) {
+    const existingNfo = fs.readFileSync(nfoPath, "utf8");
+    const existingSeason = Number(existingNfo.match(/<season>\s*(\d+)\s*<\/season>/)?.[1]);
+    const existingEpisode = Number(existingNfo.match(/<episode>\s*(\d+)\s*<\/episode>/)?.[1]);
+    if (existingSeason === season && Number.isInteger(existingEpisode) && existingEpisode > 0) {
+      return existingEpisode;
+    }
+  }
+
+  let highestEpisode = 0;
+  for (const filename of fs.readdirSync(folderPath)) {
+    if (!filename.toLowerCase().endsWith(".nfo")) continue;
+    const candidatePath = path.join(folderPath, filename);
+    if (candidatePath === nfoPath) continue;
+
+    try {
+      const contents = fs.readFileSync(candidatePath, "utf8");
+      const candidateSeason = Number(contents.match(/<season>\s*(\d+)\s*<\/season>/)?.[1]);
+      const candidateEpisode = Number(contents.match(/<episode>\s*(\d+)\s*<\/episode>/)?.[1]);
+      if (candidateSeason === season && Number.isInteger(candidateEpisode)) {
+        highestEpisode = Math.max(highestEpisode, candidateEpisode);
+      }
+    } catch {
+      // Ignore unreadable or non-episode NFO files in the channel folder.
+    }
+  }
+
+  return highestEpisode + 1;
+}
+
 function needsMetadataRefresh(data, videoId) {
   const title = String(data?.title || "").trim();
 
@@ -107,7 +148,7 @@ function needsMetadataRefresh(data, videoId) {
 
 
 
-function generateVideoNfo(data, existingDateAdded = "") {
+function generateVideoNfo(data, existingDateAdded = "", season, episode) {
   const videoId = data.id || data.youtubeId || "";
   const title = data.title || videoId;
 
@@ -167,8 +208,8 @@ const dateAdded = existingDateAdded
   <dateadded>${dateAdded}</dateadded>
   <year>${year}</year>
 ${runtimeXml}
-  <season>1</season>
-  <episode>0</episode>
+  <season>${season}</season>
+  <episode>${episode}</episode>
   <uniqueid type="youtube" default="true">${escapeXml(videoId)}</uniqueid>
 ${genreXml}
 ${tagXml}
@@ -243,7 +284,9 @@ function buildYtDlpFlags() {
     "--no-overwrites",
     "--write-info-json",
     "--write-thumbnail",
-    "--sleep-requests", jitter(1, 3),
+    // Keep a short, consistent pause between YouTube API requests. The old
+    // 1–3 second jitter added several seconds to every metadata refresh.
+    "--sleep-requests", process.env.YTDLP_SLEEP_REQUESTS || "1",
     "--sleep-interval", jitter(1, 3),
     "--max-sleep-interval", "5",
     "--limit-rate", process.env.YTDLP_LIMIT_RATE || "2M",
@@ -420,6 +463,8 @@ async function processVideo(filePath) {
 
   const jsonPath = `${base}.info.json`;
   const nfoPath = `${base}.nfo`;
+  const season = getCurrentIndianMonthDay();
+  const episode = getEpisodeNumber(folderPath, nfoPath, season);
 
   if (!fs.existsSync(filePath)) {
     throw new Error(`Video file not found: ${filePath}`);
@@ -443,7 +488,7 @@ const existingDateAdded = getExistingDateAdded(nfoPath);
 
 fs.writeFileSync(
   nfoPath,
-  generateVideoNfo(data, existingDateAdded),
+  generateVideoNfo(data, existingDateAdded, season, episode),
   "utf8"
 );
 
@@ -601,7 +646,7 @@ const existingDateAdded = getExistingDateAdded(nfoPath);
 
 fs.writeFileSync(
   nfoPath,
-  generateVideoNfo(data, existingDateAdded),
+  generateVideoNfo(data, existingDateAdded, season, episode),
   "utf8"
 );
 

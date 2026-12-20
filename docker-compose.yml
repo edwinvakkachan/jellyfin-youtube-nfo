@@ -20,6 +20,7 @@ services:
       YTDLP_CONCURRENT_FRAGMENTS: "1"
       YTDLP_RETRIES: "3"
       YTDLP_RETRY_SLEEP: "2"
+      YTDLP_SLEEP_REQUESTS: "1"
 
     dns:
       - 1.1.1.1
